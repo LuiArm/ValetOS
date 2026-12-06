@@ -1,10 +1,11 @@
 import SwiftUI
 import CoreImage.CIFilterBuiltins
 
-/// Renders a QR code with CoreImage. The payload is a placeholder; the real app would encode
-/// the secure, revocable ticket URL (spec principle 6), never a database ID.
+/// Renders a QR code with CoreImage. In live mode the payload is the customer's real ticket link
+/// (secure and revocable, spec principle 6), never a database ID. Demo mode uses a placeholder.
 struct QRCodeView: View {
-    let text: String
+    let payload: String
+    let name: String
 
     var body: some View {
         if let image = makeImage() {
@@ -12,13 +13,13 @@ struct QRCodeView: View {
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
-                .accessibilityLabel("QR code for ticket \(text)")
+                .accessibilityLabel("QR code for ticket \(name)")
         }
     }
 
     private func makeImage() -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data("valetos://ticket/\(text)".utf8)
+        filter.message = Data(payload.utf8)
         guard let output = filter.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)) else {
             return nil
         }

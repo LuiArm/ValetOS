@@ -4,6 +4,8 @@ import SwiftUI
 struct CustomerTicketView: View {
     @Environment(CustomerSession.self) private var session
     @State private var showProgress = false
+    @State private var isRequesting = false
+    @State private var errorMessage: String?
 
     var body: some View {
         ScrollView {
@@ -23,6 +25,15 @@ struct CustomerTicketView: View {
         .navigationDestination(isPresented: $showProgress) {
             CustomerProgressView()
         }
+        .alert(
+            "Couldn't request your vehicle",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            ),
+            actions: { Button("OK", role: .cancel) {} },
+            message: { Text(errorMessage ?? "") }
+        )
         .safeAreaInset(edge: .bottom) {
             actionArea
                 .padding(.horizontal, 20)
@@ -55,7 +66,7 @@ struct CustomerTicketView: View {
             Text(session.ticketNumber)
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Color.brandNavy)
-            QRCodeView(text: session.ticketNumber)
+            QRCodeView(payload: session.qrPayload, name: session.ticketNumber)
                 .frame(width: 148, height: 148)
             Text("Show this to the attendant when you pick up.")
                 .font(.footnote)
@@ -93,15 +104,39 @@ struct CustomerTicketView: View {
     @ViewBuilder
     private var actionArea: some View {
         switch session.status {
+        case .awaitingParking:
+            Text("Your vehicle is being parked. You can request it once it's parked.")
+                .font(.subheadline)
+                .foregroundStyle(Color.inkSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 56)
         case .parked:
-            Button("Request my vehicle") {
-                session.requestRetrieval()
-                showProgress = true
+            Button {
+                Task {
+                    isRequesting = true
+                    defer { isRequesting = false }
+                    do {
+                        // Live mode sends the request to the server and only then shows progress.
+                        try await session.requestRetrieval()
+                        showProgress = true
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+            } label: {
+                if isRequesting { ProgressView().tint(.white) } else { Text("Request my vehicle") }
             }
             .buttonStyle(PrimaryButtonStyle(fill: .brandTeal))
+            .disabled(isRequesting)
         case .retrievalRequested, .retrieving, .readyForPickup:
             Button("View retrieval progress") { showProgress = true }
                 .buttonStyle(PrimaryButtonStyle(fill: .brandTeal))
+        case .cancelled:
+            Text("This ticket was cancelled. Ask the attendant if you need help.")
+                .font(.subheadline)
+                .foregroundStyle(Color.inkSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: 56)
         case .completed:
             Text("All done. Thanks for using \(session.companyName).")
                 .font(.subheadline)

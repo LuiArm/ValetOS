@@ -10,7 +10,7 @@ struct CustomerProgressView: View {
         case .retrievalRequested, .retrieving: return 1
         case .readyForPickup: return 2
         case .completed: return 4
-        case .parked: return 0
+        case .awaitingParking, .parked, .cancelled: return 0
         }
     }
 
@@ -22,6 +22,8 @@ struct CustomerProgressView: View {
         case .readyForPickup: return "Your car is ready"
         case .completed: return "Handoff complete"
         case .parked: return "Your vehicle is parked"
+        case .awaitingParking: return "Your vehicle is being parked"
+        case .cancelled: return "This ticket was cancelled"
         }
     }
 
@@ -29,7 +31,10 @@ struct CustomerProgressView: View {
         switch session.status {
         case .readyForPickup: return "Head to the pickup area and show your ticket to the attendant."
         case .completed: return "Thanks for using \(session.companyName)."
-        default: return "\(session.vehicle.title) · \(session.vehicle.plateLine). We'll notify you when it's ready at the pickup area."
+        default:
+            // Text and push notifications aren't built yet, so in live mode this screen is what updates.
+            let tail = session.isLive ? "This screen updates by itself." : "We'll notify you when it's ready at the pickup area."
+            return "\(session.vehicle.title) · \(session.vehicle.plateLine). \(tail)"
         }
     }
 
@@ -37,9 +42,9 @@ struct CustomerProgressView: View {
         let retrievingNote: String
         switch session.status {
         case .retrievalRequested:
-            retrievingNote = session.retrievalAccepted ? "Jordan R. accepted" : "Waiting for an attendant"
+            retrievingNote = session.retrievalAccepted ? "An attendant accepted" : "Waiting for an attendant"
         case .retrieving:
-            retrievingNote = "Jordan R. is on the way with your car"
+            retrievingNote = "An attendant is on the way with your car"
         default:
             retrievingNote = "Next"
         }
@@ -83,7 +88,7 @@ struct CustomerProgressView: View {
                         Text(session.amountDue).font(.title3.weight(.bold)).foregroundStyle(Color.brandNavy)
                     }
                     Spacer()
-                    if session.payment == .unpaid {
+                    if session.payment == .unpaid && !session.isLive {
                         Button("Pay now") { session.pay() }
                             .buttonStyle(PrimaryButtonStyle(fill: .brandTeal))
                             .frame(width: 130)
@@ -94,10 +99,18 @@ struct CustomerProgressView: View {
                 .card(padding: 16)
 
                 if session.payment == .unpaid {
-                    Text("You can also pay the attendant at pickup.")
+                    Text(session.isLive
+                         ? "Pay the attendant at pickup (cash or card). They'll record it in their app."
+                         : "You can also pay the attendant at pickup.")
                         .font(.footnote)
                         .foregroundStyle(Color.inkSecondary)
                         .frame(maxWidth: .infinity)
+                }
+
+                if let problem = session.connectionProblem {
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(Tone.amber.fg)
                 }
 
                 if let demoTitle = session.demoTitle {
